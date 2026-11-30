@@ -442,12 +442,12 @@ const NO_SOLUTION = 31; // bestLen sentinel: no solution found yet
 // Next-move rule: never repeat a face, and of a pair of opposite faces only
 // the higher-numbered one may follow the lower (U then D is tried, D then U
 // is not: they commute, so one order covers both). Opposite pairs in face
-// order U R F D L B are (U,D), (R,L), (F,B): face ^ 3.
+// order U R F D L B are (U,D), (R,L), (F,B): opposite face is (f + 3) % 6.
 function allowedAfter(last, m) {
   if (last < 0) return true;
   const lf = (last / 3) | 0, mf = (m / 3) | 0;
   if (mf === lf) return false;
-  if (mf === (lf ^ 3) && mf < lf) return false;
+  if (mf === ((lf + 3) % 6) && mf < lf) return false;
   return true;
 }
 
@@ -520,7 +520,9 @@ function solveAxis(cube, budget, initialBest) {
     if (!Number.isInteger(ep6) || ep6 < 0) return 'done';
     const sp = spOf(REP_EP);
     const par = parityOf(REP_CP);
-    const res = phase2(cp6, ep6, sp, par, d1, maxTotal, quota, extra);
+    // Clamp the endpoint bound by the incumbent: only totals below bestLen
+    // can improve it, so searching past bestLen - 1 wastes nodes.
+    const res = phase2(cp6, ep6, sp, par, d1, Math.min(maxTotal, bestLen - 1), quota, extra);
     if (res.status === 'found') {
       const total = d1 + res.moves.length;
       if (total < bestLen) { bestLen = total; bestMoves = seq.slice(0, d1).concat(res.moves); }
@@ -584,7 +586,7 @@ function solveAxis(cube, budget, initialBest) {
     { quota: 1600000, extra: 99 },
   ];
   for (const p of stage1Passes) {
-    if (bestMoves !== null || S.spent >= stage1Cap || S.aborted) break;
+    if (initialBest !== NO_SOLUTION || bestMoves !== null || S.spent >= stage1Cap || S.aborted) break;
     const saveLimit = S.limit;
     S.limit = Math.min(budget, stage1Cap);
     phase1Pass(LOOSE_TOTAL, p.quota, p.extra, false, true);
@@ -601,7 +603,7 @@ function solveAxis(cube, budget, initialBest) {
     const remaining = budget - S.spent;
     const quota = passNo === 0 ? Math.max(100000, (remaining / 2) | 0) : remaining;
     const before = S.spent;
-    phase1Pass(bestMoves !== null ? bestLen - 1 : LOOSE_TOTAL, quota, 99, true, false);
+    phase1Pass(bestLen < NO_SOLUTION ? bestLen - 1 : LOOSE_TOTAL, quota, 99, true, false);
     if (S.spent === before) break;
     passNo++;
   }
